@@ -1,7 +1,7 @@
 'use client';
 
 import { useRef, useState, type ReactNode } from 'react';
-import { Check, TriangleAlert, X } from 'lucide-react';
+import { Check, GraduationCap, TriangleAlert, X } from 'lucide-react';
 
 import { clashesWithin } from '@/lib/schedule-clash';
 import { entryRange, scheduleDuration, type ScheduleEntry } from '@/lib/schedule-layout';
@@ -19,6 +19,8 @@ export type BoardDay = {
   isWeekend?: boolean;
   /** A holiday's name. */
   note?: string;
+  /** The exam period's name, when the day is in one: the routine is off and the student plans it. */
+  examPeriod?: string;
   summary?: string;
   /** The school day band. */
   context?: ReactNode;
@@ -101,7 +103,7 @@ export function WeekBoard({
 
   const blocksOn = (key: string) => entries.filter((e) => e.day === key).sort((a, b) => entryRange(a).start - entryRange(b).start);
   // Reserved on every day, so the first cards line up across the week.
-  const hasBand = days.some((d) => d.context || d.note);
+  const hasBand = days.some((d) => d.context || d.note || d.examPeriod);
   // Blocks that overlapped before this check existed, or arrived by sync. Shown
   // rather than removed: which one to keep is the student's call.
   const clashes = new Map(
@@ -124,7 +126,7 @@ export function WeekBoard({
           {days.map((day) => {
             const blocks = blocksOn(day.key);
             return (
-              <section key={day.key} aria-label={day.title} className={cn('flex min-w-0 flex-col border-l border-border/40 first:border-l-0', day.isToday && 'bg-primary/[0.05]', day.isWeekend && !day.isToday && 'bg-muted/20')}>
+              <section key={day.key} aria-label={day.title} className={cn('flex min-w-0 flex-col border-l border-border/40 first:border-l-0', day.isToday && 'bg-primary/[0.05]', day.isWeekend && !day.isToday && 'bg-muted/20', day.examPeriod && !day.isToday && 'bg-violet-500/[0.04]')}>
                 <header className="sticky top-0 z-10 shrink-0 border-b border-border/40 bg-background px-3 py-2">
                   <div className="flex items-center gap-2">
                     {day.dateLabel && (
@@ -139,7 +141,16 @@ export function WeekBoard({
                   </div>
                   {hasBand && (
                     <div className="mt-1.5 h-6">
-                      {day.note ? <p className="truncate text-[11px] font-semibold leading-6 text-emerald-600 dark:text-emerald-400">{day.note}</p> : day.context}
+                      {day.note ? (
+                        <p className="truncate text-[11px] font-semibold leading-6 text-emerald-600 dark:text-emerald-400">{day.note}</p>
+                      ) : day.examPeriod ? (
+                        <p title={`${day.examPeriod}: your routine is off`} className="flex items-center gap-1 truncate rounded-md bg-violet-500/15 px-2 py-1 text-[11px] font-semibold leading-4 text-violet-700 dark:text-violet-300">
+                          <GraduationCap aria-hidden="true" className="size-3 shrink-0" />
+                          <span className="truncate">{day.examPeriod}</span>
+                        </p>
+                      ) : (
+                        day.context
+                      )}
                     </div>
                   )}
                 </header>
@@ -147,7 +158,7 @@ export function WeekBoard({
                   {blocks.map((entry) => (
                     <BlockCard key={entry.id} entry={entry} label={describe(entry, day)} clashing={clashes.has(entry.id)} compact={compact} onOpen={(target) => open(entry, target)} />
                   ))}
-                  {blocks.length === 0 && <p className="py-6 text-center text-xs text-muted-foreground">{day.note ? 'Day off' : emptyLabel}</p>}
+                  {blocks.length === 0 && <p className="py-6 text-center text-xs text-muted-foreground">{day.note ? 'Day off' : day.examPeriod ? 'Plan this day yourself' : emptyLabel}</p>}
                 </div>
               </section>
             );
@@ -180,9 +191,14 @@ export function WeekBoard({
         <div className="min-h-0 flex-1 space-y-2 overflow-y-auto p-3">
           {activePhoneDay?.summary && <p className="text-xs text-muted-foreground">{activePhoneDay.summary}</p>}
           {activePhoneDay?.note && <p className="text-xs font-semibold text-emerald-600 dark:text-emerald-400">{activePhoneDay.note}</p>}
+          {!activePhoneDay?.note && activePhoneDay?.examPeriod && (
+            <p className="flex items-center gap-1.5 text-xs font-semibold text-violet-700 dark:text-violet-300">
+              <GraduationCap aria-hidden="true" className="size-3.5" /> {activePhoneDay.examPeriod}: your routine is off
+            </p>
+          )}
           {activePhoneDay?.context}
           {phoneEntries.length === 0 ? (
-            <p className="py-12 text-center text-sm text-muted-foreground">{activePhoneDay?.note ? 'Day off' : emptyLabel}</p>
+            <p className="py-12 text-center text-sm text-muted-foreground">{activePhoneDay?.note ? 'Day off' : activePhoneDay?.examPeriod ? 'Plan this day yourself' : emptyLabel}</p>
           ) : (
             phoneEntries.map((entry) => (
               <BlockCard key={entry.id} entry={entry} label={describe(entry, activePhoneDay)} clashing={clashes.has(entry.id)} onOpen={(target) => open(entry, target)} />

@@ -12,6 +12,7 @@ import { listSubjects } from '@/lib/subject-actions';
 import { byTerm, getViewScope } from '@/lib/scope';
 import { getZonedNow } from '@/lib/utils';
 import { holidaysBetween } from '@/lib/holidays';
+import { examPeriodsFor } from '@/lib/schedule-placement';
 
 import { ScheduleFrame } from '@/components/schedule/ScheduleFrame';
 import { ErrorState } from '@/components/ui/error-state';
@@ -37,7 +38,7 @@ async function loadMonth(userId: string, month: Date, tz: string): Promise<Calen
   const to = endOfWeek(endOfMonth(month), { weekStartsOn: 1 });
   const scope = await getViewScope(userId);
 
-  const [tasks, exams, homework, markedDays, schedule, progress] = await Promise.all([
+  const [tasks, exams, homework, markedDays, schedule, progress, examPeriods] = await Promise.all([
     getAllTasks({ from, to }),
     getEvents(),
     prisma.homework.findMany({
@@ -48,6 +49,7 @@ async function loadMonth(userId: string, month: Date, tz: string): Promise<Calen
     getMarkedDays(),
     getCurrentScheduleState(),
     prisma.userProgress.findUnique({ where: { userId }, select: { birthday: true } }),
+    examPeriodsFor(userId),
   ]);
 
   const inRange = (d: Date) => d >= from && d <= to;
@@ -81,6 +83,7 @@ async function loadMonth(userId: string, month: Date, tz: string): Promise<Calen
       dateKey: dayKey(h.dueDate),
     })),
     markedDays: markedDays.filter(inRange).map(dayKey),
+    examPeriods,
     birthdays: birthdayKeysBetween(parseBirthday(progress?.birthday), dayKey(from), dayKey(to)),
     holidays: Object.fromEntries(
       [...holidaysBetween(tz, dayKey(from), dayKey(to))].map(([key, h]) => [key, h.name])

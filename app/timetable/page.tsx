@@ -21,6 +21,7 @@ import { getSchoolLessons } from '@/lib/school-actions';
 import { listSubjects } from '@/lib/subject-actions';
 import { getZonedNow } from '@/lib/utils';
 import { holidaysBetween } from '@/lib/holidays';
+import { examDaysFor } from '@/lib/schedule-placement';
 
 import { EdgeKey, ScheduleFrame } from '@/components/schedule/ScheduleFrame';
 import { ErrorState } from '@/components/ui/error-state';
@@ -107,6 +108,7 @@ export default async function WeekPage({
 
   const days = Array.from({ length: 7 }, (_, i) => addDays(weekStart, i));
   const holidays = holidaysBetween(tz, dayKey(weekStart), dayKey(weekEnd));
+  const examDays = await examDaysFor(userId, dayKey(weekStart), dayKey(weekEnd));
   const done = data?.tasks.filter((t) => t.isDone).length ?? 0;
   const total = data?.tasks.length ?? 0;
   const sameMonth = weekStart.getMonth() === weekEnd.getMonth();
@@ -168,14 +170,21 @@ export default async function WeekPage({
               )}
             </div>
           )}
-          {total === 0 && data.routineCount > 0 && weekEnd >= today && (
+          {examDays.size > 0 && (
+            <p className="flex shrink-0 items-center gap-2 border-b border-violet-500/30 bg-violet-500/[0.06] px-4 py-2 text-sm text-foreground/90 md:px-5">
+              <GraduationCap aria-hidden="true" className="size-4 shrink-0 text-violet-600 dark:text-violet-400" />
+              Exam period ({[...new Set(examDays.values())].join(', ')}):{' '}
+              {examDays.size === 7 ? 'all week' : `${examDays.size} ${examDays.size === 1 ? 'day' : 'days'} this week`}. Your routine is off on those days, so add your own blocks.
+            </p>
+          )}
+          {total === 0 && data.routineCount > 0 && weekEnd >= today && examDays.size === 0 && (
             <p className="shrink-0 border-b border-border/60 bg-muted/30 px-4 py-2 text-sm text-muted-foreground md:px-5">
               No study blocks this week. Blocks appear while a term is running -{' '}
               <Link href="/year" className="font-medium text-primary hover:underline">check Year &amp; terms</Link> if you expected some.
             </p>
           )}
           <div className="min-h-0 flex-1">
-            <WeekGrid days={days} today={today} tasks={data.tasks} homework={data.homework} lessons={data.lessons} holidays={holidays} timezone={tz} initialNow={format(now, "yyyy-MM-dd'T'HH:mm:ss")} />
+            <WeekGrid days={days} today={today} tasks={data.tasks} homework={data.homework} lessons={data.lessons} holidays={holidays} examDays={examDays} timezone={tz} initialNow={format(now, "yyyy-MM-dd'T'HH:mm:ss")} />
           </div>
         </div>
       )}

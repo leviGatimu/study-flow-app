@@ -39,7 +39,8 @@ import { validateExamTimes } from './exam-time';
 import { normaliseCategory } from './exam-category';
 import { isDateKey, isTime, validateQuickTask } from './task-input';
 import { decideSlot, type ClashInfo, type ClashResolution, type DayBlocks } from './schedule-clash';
-import { clearBlocks, followRoutineEdit, openBlocksAround, repairOutOfStep, taskDateFromKey, taskDayKey, todayKey, withdrawAfterTermEnd } from './schedule-placement';
+import { clearBlocks, examDaysFor, examPeriodsFor, followRoutineEdit, openBlocksAround, repairOutOfStep, taskDateFromKey, taskDayKey, todayKey, withdrawAfterTermEnd, withdrawRoutineOnDays } from './schedule-placement';
+import { examDaysBetween, freedDays, validatePeriod } from './exam-periods';
 import { computeStreak, plannedDays } from './streak';
 import { isDailySummaryDue } from './daily-summary-time';
 import { holidaysBetween } from './holidays';
@@ -343,13 +344,20 @@ export async function ensureTasksGenerated(startDate: Date, endDate: Date) {
     if (ids.length > 0) await softDelete(prisma, 'task', { id: { in: ids } });
   }
 
+  // Exam periods: the student plans these days themselves, so the routine is
+  // off on every day inside one (exam-free days and weekends included). Blocks
+  // made before the period was marked are withdrawn from today on; anything
+  // done, written up or added by hand stays.
+  const examDays = await examDaysFor(userId, dateKeyOf(start), dateKeyOf(end));
+  if (examDays.size > 0) await withdrawRoutineOnDays(userId, examDays.keys(), tz);
+
   const tasksToCreate = [];
   let currentDate = start;
 
   while (currentDate <= end) {
     const dateKey = dateKeyOf(currentDate);
     if (lastDay && dateKey > lastDay) break;
-    if (holidays.has(dateKey)) {
+    if (holidays.has(dateKey) || examDays.has(dateKey)) {
       currentDate = addDays(currentDate, 1);
       continue;
     }
@@ -992,6 +1000,76 @@ export async function toggleMarkedDay(date: Date, isMarked: boolean) {
 }
 
 /**
+ * Exam periods: stretches of days where the weekly routine is off and the
+ * student plans each day themselves.
+ */
+export async function getExamPeriods() {
+  const userId = await getUserId();
+  if (!userId) return [];
+  return examPeriodsFor(userId);
+}
+
+function revalidatePlanViews() {
+  revalidatePath('/');
+  revalidatePath('/calendar');
+  revalidatePath('/timetable');
+}
+
+export async function saveExamPeriod(input: { id?: string; name?: string | null; startDay: string; endDay: string }): Promise<{ success: true; id: string } | { error: string }> {
+  const userId = await getUserId();
+  if (!userId) return { error: 'You are signed out. Sign in and try again.' };
+
+  const periods = await examPeriodsFor(userId);
+  const existing = input.id ? periods.find((p) => p.id === input.id) : null;
+  if (input.id && !existing) return { error: 'That exam period no longer exists.' };
+
+  const checked = validatePeriod(input, periods.filter((p) => p.id !== input.id));
+  if (!checked.ok) return { error: checked.error };
+
+  let id: string;
+  if (existing) {
+    await prisma.examPeriod.update({ where: { id: existing.id }, data: checked.value });
+    id = existing.id;
+  } else {
+    let stamp: { termId?: string };
+    try {
+      stamp = await requireTermStamp(userId);
+    } catch {
+      return { error: 'You are viewing a finished year. Switch back to this year to plan exams.' };
+    }
+    id = (await prisma.examPeriod.create({ data: { userId, ...checked.value, ...stamp }, select: { id: true } })).id;
+  }
+
+  // At once, not the next time each day comes into view: the routine blocks
+  // already made for upcoming days in the period go now. Days a shortened
+  // period no longer covers get the routine back when they are next shown.
+  const tz = await getUserTimezone(userId);
+  await withdrawRoutineOnDays(userId, examDaysBetween([checked.value], checked.value.startDay, checked.value.endDay).keys(), tz);
+  if (existing && freedDays(existing, checked.value).length > 0) {
+    const freed = freedDays(existing, checked.value).filter((day) => day >= todayKey(tz));
+    if (freed.length > 0) await ensureTasksGenerated(taskDateFromKey(freed[0]), taskDateFromKey(freed[freed.length - 1]));
+  }
+  revalidatePlanViews();
+  return { success: true, id };
+}
+
+export async function deleteExamPeriod(id: string): Promise<{ success: true } | { error: string }> {
+  const userId = await getUserId();
+  if (!userId) return { error: 'You are signed out. Sign in and try again.' };
+
+  const period = (await examPeriodsFor(userId)).find((p) => p.id === id);
+  if (!period) return { success: true };
+  await softDelete(prisma, 'examPeriod', { id, userId });
+
+  // The routine comes back on the period's days from today on.
+  const tz = await getUserTimezone(userId);
+  const freed = freedDays(period, null).filter((day) => day >= todayKey(tz));
+  if (freed.length > 0) await ensureTasksGenerated(taskDateFromKey(freed[0]), taskDateFromKey(freed[freed.length - 1]));
+  revalidatePlanViews();
+  return { success: true };
+}
+
+/**
  * Sync and fetch user streak
  */
 export async function syncStreak() {
@@ -1102,6 +1180,7 @@ const syncStreakFor = cache(async function syncStreakFor(userId: string) {
   const keyed = allTasks.map((t) => ({ day: taskDayKey(t.date, tz), isDone: t.isDone, termId: t.termId }));
   const firstDay = keyed.reduce((first, t) => (t.day < first ? t.day : first), todayStr);
   const holidays = new Set(holidaysBetween(tz, firstDay, todayStr).keys());
+  const routineOff = new Set(examDaysBetween(await examPeriodsFor(userId), firstDay, todayStr).keys());
   const termWindows = terms.map((term) => ({
     from: taskDayKey(term.startDate ?? term.createdAt, tz),
     to: term.endDate ? taskDayKey(term.endDate, tz) : term.status === 'ACTIVE' ? todayStr : taskDayKey(term.updatedAt, tz),
@@ -1110,7 +1189,7 @@ const syncStreakFor = cache(async function syncStreakFor(userId: string) {
   const streakOver = (tasks: typeof keyed) =>
     computeStreak({
       studied: tasks.filter((t) => t.isDone).map((t) => t.day),
-      planned: plannedDays({ taskDays: tasks.map((t) => t.day), routineWeekdays, termWindows, holidays }),
+      planned: plannedDays({ taskDays: tasks.map((t) => t.day), routineWeekdays, termWindows, holidays, routineOff }),
       today: todayStr,
     });
 
@@ -2737,6 +2816,7 @@ export async function exportUserData() {
         resources: true,
         examEvents: true,
         markedDays: true,
+        examPeriods: true,
         stickyNotes: true,
         studioNotes: true,
         homeworks: true,
@@ -2812,6 +2892,12 @@ export async function exportUserData() {
           termId: m.termId,
           date: m.date.toISOString()
         })),
+        examPeriods: user.examPeriods.map(p => ({
+          termId: p.termId,
+          name: p.name,
+          startDay: p.startDay,
+          endDay: p.endDay
+        })),
         stickyNotes: user.stickyNotes.map(s => ({
           classId: s.classId,
           title: s.title,
@@ -2879,6 +2965,7 @@ export async function importUserData(importData: any) {
       resources, 
       examEvents, 
       markedDays, 
+      examPeriods,
       stickyNotes, 
       studioNotes,
       homeworks,
@@ -3045,6 +3132,21 @@ export async function importUserData(importData: any) {
               ...termStamp
             }
           });
+        }
+      }
+
+      // 7b. Import exam periods. Older backups have none: leave the year's as they are.
+      if (Array.isArray(examPeriods)) {
+        await tx.examPeriod.deleteMany({ where: { userId, ...inTerms } });
+        const accepted: { startDay: string; endDay: string }[] = [];
+        for (const p of kept(examPeriods, (p) => (typeof p.startDay === 'string' ? p.startDay : null))) {
+          const checked = validatePeriod(
+            { name: typeof p.name === 'string' ? p.name : null, startDay: String(p.startDay ?? ''), endDay: String(p.endDay ?? '') },
+            accepted
+          );
+          if (!checked.ok) { skipped++; continue; }
+          accepted.push(checked.value);
+          await tx.examPeriod.create({ data: { userId, ...checked.value, ...termStamp } });
         }
       }
 

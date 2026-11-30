@@ -70,6 +70,7 @@ export const APPLY_ORDER = [
   'subjectGoal',
   'studioNote',
   'markedDay',
+  'examPeriod',
   'masteryItem',
   'resource',
   'reportCard',

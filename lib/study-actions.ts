@@ -30,6 +30,7 @@ import { getUserId } from '@/lib/auth';
 import { byClass, getActiveScope, getViewScope, requireClassStamp, ARCHIVE_WRITE_ERROR } from '@/lib/scope';
 import { getCurrentUserTimezone } from '@/lib/actions';
 import { holidaysBetween } from '@/lib/holidays';
+import { examDaysFor } from '@/lib/schedule-placement';
 import { nextRoutineSlot } from '@/lib/routine';
 import { getZonedNow } from '@/lib/utils';
 import { applyWrittenMarks, markObjective, summariseAttempt, type MarkingStatus } from '@/lib/marking';
@@ -833,12 +834,14 @@ async function findRevisitSlot(userId: string, subject: string): Promise<Attempt
     });
     const today = format(now, 'yyyy-MM-dd');
     const holidays = holidaysBetween(tz, today, format(addDays(now, 14), 'yyyy-MM-dd'));
+    // No routine slot inside an exam period: the student plans those days.
+    const examDays = await examDaysFor(userId, today, format(addDays(now, 14), 'yyyy-MM-dd'));
     const slot = nextRoutineSlot(
       templates,
       subject,
       today,
       now.getHours() * 60 + now.getMinutes(),
-      (d) => holidays.has(d)
+      (d) => holidays.has(d) || examDays.has(d)
     );
     if (!slot) return null;
 

@@ -100,12 +100,13 @@ describe('identity map', () => {
       [...SYNCED_MODELS].sort(),
       [
         'aiAction', 'attemptDraft', 'chatMessage', 'chatSession',
-        'class', 'examEvent', 'homework', 'markedDay', 'masteryItem', 'quizAttempt', 'reportCard',
+        'class', 'examEvent', 'examPeriod', 'homework', 'markedDay', 'masteryItem', 'quizAttempt', 'reportCard',
         'resource', 'scheduleTemplate', 'schoolLesson', 'studioNote', 'subject', 'subjectGoal',
         'subjectGrade', 'task', 'term', 'tutorModule', 'user', 'userProgress', 'xpEvent',
       ],
       // 2026-10-05: chats, branches and practice joined the synced set by the
       // owner's decision (docs/STUDY_WORKSPACE_PLAN.md, D-2).
+      // 2026-11-30: exam periods joined, so both devices agree where the routine is off.
       'the synced set changed - if that was deliberate, update this test and HANDOFF.md'
     );
     assert.deepEqual([...DERIVED_MODELS].sort(), ['dailySummary', 'weeklySummary']);

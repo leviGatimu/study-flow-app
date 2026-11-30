@@ -28,6 +28,27 @@ export type Release = {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '1.0.45',
+    date: '2026-11-30',
+    title: 'Exam periods: plan your own days during exams',
+    changes: {
+      new: [
+        "Mark an exam period on the Month page: pick the first and last day (1, 2 or 3 weeks with one tap) and give it a name. Every day inside counts, weekends and days without an exam included.",
+        "Inside an exam period your weekly routine is off, straight away. Only the blocks you add yourself show, so your own plan and the routine never overlap. Your exams stay where they are.",
+        "Exam periods have their own violet colour on the Month and Week pages, and the dashboard shows which day of the period you are on.",
+      ],
+      better: [
+        "Outside an exam period nothing changes: the routine keeps repeating each week, and public holidays and the end of term still stop it.",
+        "Removing or shortening an exam period brings your routine back on the days it no longer covers.",
+        "An exam day you leave empty does not break your streak.",
+        "The AI knows about your exam periods and does not suggest routine blocks on those days.",
+      ],
+      dev: [
+        "New synced table ExamPeriod (Postgres migration already applied; the desktop app adds it on start).",
+      ],
+    },
+  },
+  {
     version: '1.0.44',
     date: '2026-11-26',
     title: 'A new loading screen, Practice and Progress look better',

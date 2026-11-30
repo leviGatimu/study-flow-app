@@ -163,6 +163,14 @@ export const SYNC_RULES: Record<string, SyncRule> = {
       'Task.examId would otherwise dangle.',
   },
 
+  examPeriod: {
+    match: 'ID',
+    why:
+      'Made only by the student marking a stretch of days on the Month page, ' +
+      'never generated, so ids are trustworthy. Both devices must agree on it ' +
+      'or one keeps making routine blocks the other withdrew.',
+  },
+
   homework: {
     match: 'ID',
     why: 'Explicit user action only. A due assignment must appear on both devices.',

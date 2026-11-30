@@ -56,6 +56,8 @@ import {
 import { dayKey, monthHref, parseDayKey, weekHref } from '@/app/timetable/schedule-dates';
 import { ClashDialog } from '@/components/schedule/ClashDialog';
 import type { ClashInfo, ClashResolution } from '@/lib/schedule-clash';
+import { ExamPeriodDialog, draftFrom, newDraft, type ExamPeriodRow, type PeriodDraft } from '@/components/calendar/ExamPeriodDialog';
+import { periodLength, periodName, periodOn } from '@/lib/exam-periods';
 
 export type CalendarTask = {
   id: string;
@@ -74,6 +76,8 @@ export type CalendarData = {
   exams: { id: string; title: string; startTime: string | null; priority: string; dateKey: string }[];
   homework: { id: string; subject: string; title: string; isCompleted: boolean; dateKey: string }[];
   markedDays: string[];
+  /** Every exam period: the routine is off inside one and the student plans the days. */
+  examPeriods: ExamPeriodRow[];
   /** Public holidays in view, date key -> name. The routine is off on these. */
   holidays: Record<string, string>;
   /** The student's birthday, as date keys in view (at most one or two). */
@@ -150,6 +154,8 @@ export function CalendarGrid({
   // The panel always shows a day: today in the current month, else the 1st.
   const [selectedKey, setSelectedKey] = useState<string>(isCurrentMonth ? todayKey : `${monthKey}-01`);
   const [dialogOpen, setDialogOpen] = useState(false);
+  const [periodDraft, setPeriodDraft] = useState<PeriodDraft | null>(null);
+  const archived = useIsArchived();
 
   const month = useMemo(() => {
     const [y, m] = monthKey.split('-').map(Number);
@@ -186,7 +192,15 @@ export function CalendarGrid({
       isToday: key === todayKey,
       holiday: data.holidays[key] ?? null,
       isBirthday: (data.birthdays ?? []).includes(key),
+      examPeriod: periodOn(data.examPeriods, key),
     };
+  };
+
+  /** Opens the exam period dialog: the period on `key` if there is one, else a new one from it. */
+  const planPeriod = (key: string) => {
+    const period = periodOn(data.examPeriods, key);
+    setDialogOpen(false);
+    setPeriodDraft(period ? draftFrom(period) : newDraft(key >= todayKey ? key : todayKey));
   };
 
   // Month totals for the header line, counted over this month's days only.
@@ -252,9 +266,21 @@ export function CalendarGrid({
           <span className="flex items-center gap-1.5">
             <BookOpen aria-hidden="true" className="size-3" /> Due
           </span>
+          <span className="flex items-center gap-1.5">
+            <span aria-hidden="true" className="h-3 w-4 rounded-[3px] border-t-2 border-violet-500 bg-violet-500/20" /> Exam period
+          </span>
         </BlockKey>
       }
-      actions={actions}
+      actions={
+        <>
+          {!archived && (
+            <Button variant="outline" onClick={() => planPeriod(selectedKey)} aria-label="Exam period" className="max-sm:px-2.5 border-violet-500/40 text-violet-700 hover:bg-violet-500/10 hover:text-violet-700 dark:text-violet-300 dark:hover:text-violet-300">
+              <GraduationCap /> <span className="max-sm:hidden">Exam period</span>
+            </Button>
+          )}
+          {actions}
+        </>
+      }
     >
       <div className="flex h-full min-h-0">
         <div className="flex min-w-0 flex-1 flex-col">
@@ -271,6 +297,7 @@ export function CalendarGrid({
                     onClick={() => select(key)}
                     className={cn(
                       'flex w-full items-center gap-4 px-4 py-3 text-left transition-colors hover:bg-muted/50 focus-visible:bg-muted/50 focus-visible:outline-none',
+                      s.examPeriod && 'border-l-4 border-violet-500 bg-violet-500/[0.05]',
                       s.isToday && 'bg-primary/5'
                     )}
                   >
@@ -282,6 +309,11 @@ export function CalendarGrid({
                         {count > 0 ? `${count} ${count === 1 ? 'item' : 'items'}` : 'Nothing planned'}
                         {s.isTermEnd && <Pill tone="warning">Term ends</Pill>}
                         {s.holiday && <Pill tone="success">{s.holiday}</Pill>}
+                        {s.examPeriod && (
+                          <Pill className="bg-violet-500/15 text-violet-700 dark:text-violet-300">
+                            <GraduationCap /> {periodName(s.examPeriod)}
+                          </Pill>
+                        )}
                       </span>
                     </span>
                     {hoursLabel(s.minutes) && (
@@ -314,6 +346,11 @@ export function CalendarGrid({
                 const inMonth = isSameMonth(date, month);
                 const isSelected = key === selectedKey;
                 const weekend = index % 7 >= 5;
+                // The band's name shows where a stretch starts on screen: its
+                // first day, and each Monday it carries on into.
+                const period = s.examPeriod;
+                const bandStarts = !!period && (key === period.startDay || index % 7 === 0);
+                const bandEnds = !!period && (key === period.endDay || index % 7 === 6);
                 const chips = [
                   ...s.exams.map((e) => ({ id: e.id, kind: 'exam' as const, text: e.title })),
                   ...s.tasks.map((t) => ({ id: t.id, kind: 'task' as const, text: t.subject, task: t })),
@@ -327,15 +364,26 @@ export function CalendarGrid({
                     type="button"
                     onClick={() => select(key)}
                     aria-pressed={isSelected}
-                    aria-label={`${format(date, 'EEEE d MMMM')}${s.holiday ? `, ${s.holiday}` : ''}, ${count} ${count === 1 ? 'item' : 'items'}`}
+                    aria-label={`${format(date, 'EEEE d MMMM')}${s.holiday ? `, ${s.holiday}` : ''}${period ? `, ${periodName(period)} (exam period)` : ''}, ${count} ${count === 1 ? 'item' : 'items'}`}
                     className={cn(
-                      'flex min-h-0 min-w-0 flex-col gap-1 overflow-hidden border-b border-l border-border/40 p-1.5 text-left transition-colors [&:nth-child(7n+1)]:border-l-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/60',
+                      'relative flex min-h-0 min-w-0 flex-col gap-1 overflow-hidden border-b border-l border-border/40 p-1.5 text-left transition-colors [&:nth-child(7n+1)]:border-l-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/60',
                       inMonth ? 'hover:bg-muted/40' : 'bg-muted/10 opacity-50 hover:opacity-90',
                       weekend && inMonth && 'bg-muted/20',
+                      period && 'bg-violet-500/[0.07] hover:bg-violet-500/[0.12] dark:bg-violet-500/[0.10]',
                       s.isToday && 'bg-primary/[0.07]',
                       isSelected && 'ring-2 ring-inset ring-primary'
                     )}
                   >
+                    {period && (
+                      <span
+                        aria-hidden="true"
+                        className={cn(
+                          'pointer-events-none absolute inset-x-0 top-0 h-1 bg-violet-500',
+                          bandStarts && 'left-1 rounded-l-full',
+                          bandEnds && 'right-1 rounded-r-full'
+                        )}
+                      />
+                    )}
                     <span className="flex items-center justify-between gap-1">
                       <DayNumber date={date} isToday={s.isToday} isMarked={s.isMarked} muted={!inMonth} />
                       <span className="flex min-w-0 items-center gap-1.5 text-[11px] font-medium tabular-nums text-muted-foreground">
@@ -347,6 +395,12 @@ export function CalendarGrid({
                         {hoursLabel(s.minutes)}
                       </span>
                     </span>
+                    {period && bandStarts && (
+                      <span className="flex min-w-0 items-center gap-1 text-[11px] font-semibold text-violet-700 dark:text-violet-300">
+                        <GraduationCap aria-hidden="true" className="size-3 shrink-0" />
+                        <span className="truncate">{periodName(period)}</span>
+                      </span>
+                    )}
                     {s.isTermEnd && (
                       <span className="flex items-center gap-1 text-[11px] font-semibold text-orange-600 dark:text-orange-400">
                         <Flag aria-hidden="true" className="size-3" /> Term ends
@@ -414,6 +468,7 @@ export function CalendarGrid({
               term={data.term}
               subjects={subjects}
               variant="panel"
+              onPlanPeriod={() => planPeriod(selectedKey)}
             />
           </aside>
         )}
@@ -428,10 +483,13 @@ export function CalendarGrid({
                 term={data.term}
                 subjects={subjects}
                 variant="dialog"
+                onPlanPeriod={() => planPeriod(selectedKey)}
               />
             </DialogContent>
           </Dialog>
         )}
+
+        <ExamPeriodDialog draft={periodDraft} periods={data.examPeriods} onClose={() => setPeriodDraft(null)} onEdit={setPeriodDraft} />
       </div>
     </ScheduleFrame>
   );
@@ -450,6 +508,7 @@ type DaySummary = {
   isToday: boolean;
   holiday: string | null;
   isBirthday: boolean;
+  examPeriod: ExamPeriodRow | null;
 };
 
 function DayNumber({
@@ -504,12 +563,15 @@ function DayDetails({
   term,
   subjects,
   variant,
+  onPlanPeriod,
 }: {
   dateKey: string;
   summary: DaySummary;
   term: CalendarData['term'];
   subjects: { id: string; name: string }[];
   variant: 'panel' | 'dialog';
+  /** Open the exam period dialog on this day (its period, or a new one from here). */
+  onPlanPeriod: () => void;
 }) {
   const archived = useIsArchived();
   const [editingTaskId, setEditingTaskId] = useState<string | null>(null);
@@ -575,11 +637,24 @@ function DayDetails({
           {summary.isTermEnd && <Pill tone="warning">Last day of term</Pill>}
           {summary.holiday && <Pill tone="success">{summary.holiday}</Pill>}
           {summary.isBirthday && <Pill className="bg-pink-500/15 text-pink-600 dark:text-pink-400"><Cake /> Your birthday</Pill>}
+          {summary.examPeriod && (
+            <Pill className="bg-violet-500/15 text-violet-700 dark:text-violet-300">
+              <GraduationCap /> {periodName(summary.examPeriod)}
+            </Pill>
+          )}
         </Title>
         <Description className="mt-1 text-sm text-muted-foreground">
           {summary.holiday && 'Public holiday - your study routine is off. '}
           {counts.length > 0 ? counts.join(' · ') : summary.holiday ? '' : 'Nothing is planned on this day yet.'}
         </Description>
+        {summary.examPeriod && !summary.holiday && (
+          <div className="mt-3 flex items-start gap-2.5 rounded-xl border border-violet-500/30 bg-violet-500/[0.06] p-3">
+            <GraduationCap className="mt-0.5 size-4 shrink-0 text-violet-600 dark:text-violet-400" aria-hidden="true" />
+            <p className="text-sm text-foreground/90">
+              Day {periodLength(summary.examPeriod.startDay, dateKey)} of {periodLength(summary.examPeriod.startDay, summary.examPeriod.endDay)} of the exam period. Your routine is off, so add your own blocks for this day.
+            </p>
+          </div>
+        )}
         {summary.tasks.length > 0 && (
           <div className="mt-3 flex items-center gap-3">
             <span className="h-1.5 flex-1 overflow-hidden rounded-full bg-muted" aria-hidden="true">
@@ -608,6 +683,11 @@ function DayDetails({
             <Button variant="outline" size="sm" onClick={toggleMark} disabled={isPending} aria-pressed={summary.isMarked}>
               {summary.isMarked ? <BookmarkCheck className="text-destructive" /> : <Bookmark />}
               {summary.isMarked ? 'Unmark day' : 'Mark day'}
+            </Button>
+          )}
+          {!archived && (
+            <Button variant="outline" size="sm" onClick={onPlanPeriod} className="border-violet-500/40 text-violet-700 hover:bg-violet-500/10 hover:text-violet-700 dark:text-violet-300 dark:hover:text-violet-300">
+              <GraduationCap /> {summary.examPeriod ? 'Edit exam period' : 'Exam period from here'}
             </Button>
           )}
           {canSetTermEnd && !confirmTermEnd && (
@@ -719,7 +799,25 @@ function DayDetails({
           </DaySection>
         )}
 
-        {counts.length === 0 && (
+        {counts.length === 0 && summary.examPeriod && !archived && (
+          <EmptyState
+            title="Plan this day yourself"
+            description="Add the blocks you want for this day: revision, a mock paper, or rest. The routine stays off until the exam period ends."
+            action={
+              <QuickAddForm
+                initialDate={date}
+                subjects={subjects}
+                trigger={
+                  <Button variant="outline" size="sm">
+                    <Plus /> Add a block
+                  </Button>
+                }
+              />
+            }
+          />
+        )}
+
+        {counts.length === 0 && !(summary.examPeriod && !archived) && (
           <EmptyState
             title="A free day"
             description={

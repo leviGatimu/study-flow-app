@@ -9,8 +9,9 @@
 import { prisma } from '@/lib/prisma';
 import { storedDayKey, type BusyBlock, type DayBlocks } from './schedule-clash';
 import { getTimeZoneOffsetMinutes, getZonedNow } from './utils';
-import { blocksAfterTermEnd, blocksOfRemovedRoutine, followTemplateEdit, outOfStepBlocks, WITHDRAWN, type TimedBlock } from './schedule-sync';
+import { blocksAfterTermEnd, blocksOfRemovedRoutine, routineBlocksOnDays, followTemplateEdit, outOfStepBlocks, WITHDRAWN, type TimedBlock } from './schedule-sync';
 import { softDelete } from './soft-delete';
+import { examDaysBetween, type ExamPeriodRange } from './exam-periods';
 
 export const taskDayKey = (date: Date, timeZone: string) => storedDayKey(date, getTimeZoneOffsetMinutes(timeZone, date));
 
@@ -86,6 +87,39 @@ async function madeBlocks(where: Record<string, unknown>, timeZone: string): Pro
     hasWork: !!r.workDescription || !!r.proofPdfUrl,
     hasHomework: r.homeworks.length > 0,
   }));
+}
+
+/** The student's exam periods, oldest first. */
+export async function examPeriodsFor(userId: string): Promise<(ExamPeriodRange & { id: string })[]> {
+  return prisma.examPeriod.findMany({
+    where: { userId },
+    select: { id: true, name: true, startDay: true, endDay: true },
+    orderBy: { startDay: 'asc' },
+  });
+}
+
+/** Exam days from `from` to `to` ("YYYY-MM-DD", inclusive), day key -> period name. */
+export async function examDaysFor(userId: string, from: string, to: string): Promise<Map<string, string>> {
+  return examDaysBetween(await examPeriodsFor(userId), from, to);
+}
+
+/**
+ * Withdraw the routine blocks already made for exam-period days, from today on.
+ * Withdrawn, not deleted: the block lets go of its routine slot, so when the
+ * period is removed or shortened the routine is made again on those days.
+ */
+export async function withdrawRoutineOnDays(userId: string, days: Iterable<string>, timeZone: string): Promise<number> {
+  const today = todayKey(timeZone);
+  const wanted = new Set([...days].filter((day) => day >= today));
+  if (wanted.size === 0) return 0;
+  const sorted = [...wanted].sort();
+  // A day of slack either side of the stored dates covers any timezone.
+  const from = new Date(`${shiftKey(sorted[0], -1)}T00:00:00Z`);
+  const to = new Date(`${shiftKey(sorted[sorted.length - 1], 2)}T00:00:00Z`);
+  const blocks = await madeBlocks({ userId, templateId: { not: null }, date: { gte: from, lt: to } }, timeZone);
+  const ids = routineBlocksOnDays(blocks, wanted, today);
+  if (ids.length > 0) await prisma.task.updateMany({ where: { id: { in: ids }, userId }, data: WITHDRAWN });
+  return ids.length;
 }
 
 /**

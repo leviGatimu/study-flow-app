@@ -31,6 +31,7 @@ model User {
   dailySummaries  DailySummary[]
   masteryItems    MasteryItem[]
   markedDays      MarkedDay[]
+  examPeriods     ExamPeriod[]
   progress        UserProgress?
   chatSessions    ChatSession[]
   projects        Project[]
@@ -618,6 +619,30 @@ model MarkedDay {
   @@index([syncedAt])
 }
 
+/// A stretch of days the student marks as exams (say two weeks, weekends and
+/// exam-free days included). The weekly routine does not run inside it: the
+/// student plans those days themselves, so their plan and the routine never
+/// overlap. Days are "YYYY-MM-DD" keys in the user's timezone - text, not
+/// DateTime, so a period never drifts a day across timezones.
+model ExamPeriod {
+  id        String    @id @default(cuid())
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name      String?
+  startDay  String
+  endDay    String
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @default(now()) @updatedAt
+  deletedAt DateTime?
+  syncedAt  DateTime?
+  termId    String?
+  termRef   Term?     @relation(fields: [termId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([termId])
+  @@index([syncedAt])
+}
+
 model UserProgress {
   id                String    @id @default(cuid())
   userId            String    @unique
@@ -975,6 +1000,7 @@ model Term {
   dailySummaries  DailySummary[]
   weeklySummaries WeeklySummary[]
   markedDays      MarkedDay[]
+  examPeriods     ExamPeriod[]
   reportCards     ReportCard[]
 
   @@unique([classId, index])

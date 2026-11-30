@@ -91,7 +91,7 @@ describe('no call site quietly goes back to hard deleting', () => {
     [
       'lib/actions.ts',
       {
-        count: 9,
+        count: 10,
         why: 'importUserData replaces an account wholesale from a backup file; ' +
           'tombstoning every row on every restore would keep every generation forever.',
       },

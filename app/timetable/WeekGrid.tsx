@@ -26,7 +26,7 @@ export type WeekTask = {
 };
 
 /** School stays in the day header so a nine-hour school day cannot swallow the study canvas. */
-export function WeekGrid({ days, today, tasks, homework, lessons, holidays, timezone, initialNow }: {
+export function WeekGrid({ days, today, tasks, homework, lessons, holidays, examDays, timezone, initialNow }: {
   days: Date[];
   today: Date;
   tasks: WeekTask[];
@@ -34,6 +34,8 @@ export function WeekGrid({ days, today, tasks, homework, lessons, holidays, time
   homework: { id: string; title: string; taskId: string | null }[];
   lessons: SchoolLesson[];
   holidays: Map<string, Holiday>;
+  /** Exam-period days in this week, day key -> period name. */
+  examDays: Map<string, string>;
   timezone: string;
   initialNow: string;
 }) {
@@ -59,6 +61,7 @@ export function WeekGrid({ days, today, tasks, homework, lessons, holidays, time
       isToday: isSameDay(date, today),
       isWeekend: date.getDay() === 0 || date.getDay() === 6,
       note: holiday?.name,
+      examPeriod: examDays.get(dayKey(date)),
       summary: blocks.length ? `${done}/${blocks.length} · ${formatMinutes(minutes)}` : undefined,
       context: school && (
         <Link href="/school-timetable" title={`School, ${count} lessons`} className="block truncate rounded-md bg-muted/70 px-2 py-1 text-[11px] font-medium tabular-nums text-muted-foreground transition-colors hover:text-foreground">

@@ -3,7 +3,7 @@ import { redirect } from 'next/navigation';
 import { addDays, format, startOfDay } from 'date-fns';
 import { CalendarDays, CheckCircle2, History } from 'lucide-react';
 
-import { getTodayTasks, syncStreak, getEvents, getTomorrowTasks, getYesterdayTasks } from '@/lib/actions';
+import { getTodayTasks, syncStreak, getEvents, getTomorrowTasks, getYesterdayTasks, getExamPeriods } from '@/lib/actions';
 import { getCurrentScheduleState } from '@/lib/term-actions';
 import { getUserId } from '@/lib/auth';
 import { getViewScope } from '@/lib/scope';
@@ -33,6 +33,8 @@ import { EmptyState } from '@/components/ui/empty-state';
 import { DashboardClient } from './DashboardClient';
 import { HolidayBanner } from '@/components/HolidayBanner';
 import { holidayOn } from '@/lib/holidays';
+import { ExamPeriodBanner } from '@/components/ExamPeriodBanner';
+import { periodName, periodOn } from '@/lib/exam-periods';
 import { redactTasksForMentor } from '@/lib/mentor-redact';
 
 export const dynamic = 'force-dynamic';
@@ -47,7 +49,7 @@ export default async function Dashboard() {
   const scope = await getViewScope(userId);
   if (scope?.isArchive) redirect(`/year/${scope.classId}`);
 
-  const [todayTasks, tomorrowTasks, yesterdayTasks, streakData, events, subjects, schedule, schoolLessons, setup, homework] = await Promise.all([
+  const [todayTasks, tomorrowTasks, yesterdayTasks, streakData, events, subjects, schedule, schoolLessons, setup, homework, examPeriods] = await Promise.all([
     getTodayTasks().then(redactTasksForMentor),
     getTomorrowTasks().then(redactTasksForMentor),
     getYesterdayTasks().then(redactTasksForMentor),
@@ -58,6 +60,7 @@ export default async function Dashboard() {
     getSchoolLessons(),
     getSetupSnapshot(),
     getHomeworks(),
+    getExamPeriods(),
   ]);
 
   // "Today" in the user's own timezone, for everything on this page that
@@ -68,6 +71,8 @@ export default async function Dashboard() {
   const todayKey = format(zonedNow, 'yyyy-MM-dd');
   const todayHoliday = holidayOn(timezone, todayKey);
   const tomorrowHoliday = holidayOn(timezone, format(addDays(zonedNow, 1), 'yyyy-MM-dd'));
+  const todayPeriod = periodOn(examPeriods, todayKey);
+  const tomorrowPeriod = periodOn(examPeriods, format(addDays(zonedNow, 1), 'yyyy-MM-dd'));
 
   // Only for an account that has never finished (or dismissed) setup. Every
   // account that existed before the wizard was backfilled as done, so this is
@@ -128,6 +133,8 @@ export default async function Dashboard() {
 
         <HolidayBanner holiday={todayHoliday} />
 
+        <ExamPeriodBanner period={todayHoliday ? null : todayPeriod} todayKey={todayKey} />
+
         <BirthdayCard birthday={streakData?.birthday} timezone={timezone} name={streakData?.name || 'Student'} />
 
         {/* What is happening right now: the block in progress, the next one,
@@ -178,11 +185,19 @@ export default async function Dashboard() {
               </PanelTitle>
               {tomorrowTasks.length === 0 ? (
                 <EmptyState
-                  title={tomorrowHoliday ? `Tomorrow is ${tomorrowHoliday.name}` : "Nothing scheduled for tomorrow"}
+                  title={
+                    tomorrowHoliday
+                      ? `Tomorrow is ${tomorrowHoliday.name}`
+                      : tomorrowPeriod
+                        ? `Tomorrow is in ${periodName(tomorrowPeriod)}`
+                        : "Nothing scheduled for tomorrow"
+                  }
                   description={
                     tomorrowHoliday
                       ? "A public holiday - your routine takes the day off."
-                      : "A free day, or a gap in your routine you may want to fill."
+                      : tomorrowPeriod
+                        ? "Your routine is off during the exam period. Plan tomorrow yourself on the Month page."
+                        : "A free day, or a gap in your routine you may want to fill."
                   }
                 />
               ) : (

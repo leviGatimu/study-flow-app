@@ -75,6 +75,7 @@ export const SOFT_DELETE_CASCADES: Record<string, { model: string; fk: string }[
   term: [
     { model: 'dailySummary', fk: 'termId' },
     { model: 'examEvent', fk: 'termId' },
+    { model: 'examPeriod', fk: 'termId' },
     { model: 'homework', fk: 'termId' },
     { model: 'markedDay', fk: 'termId' },
     { model: 'reportCard', fk: 'termId' },
@@ -93,6 +94,7 @@ export const SOFT_DELETE_CASCADES: Record<string, { model: string; fk: string }[
     { model: 'class', fk: 'userId' },
     { model: 'dailySummary', fk: 'userId' },
     { model: 'examEvent', fk: 'userId' },
+    { model: 'examPeriod', fk: 'userId' },
     { model: 'homework', fk: 'userId' },
     { model: 'markedDay', fk: 'userId' },
     { model: 'masteryItem', fk: 'userId' },

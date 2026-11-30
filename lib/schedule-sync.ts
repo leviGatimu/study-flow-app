@@ -41,6 +41,16 @@ export function blocksAfterTermEnd(blocks: MadeBlock[], lastDay: string): string
   return blocks.filter((b) => b.day > lastDay && appMade(b) && untouched(b)).map((b) => b.id);
 }
 
+/**
+ * Routine blocks to withdraw because their day is in an exam period, where the
+ * student plans each day themselves. Only from `fromDay` (today) on: past days
+ * are history. Revision blocks made for an exam and blocks added by hand stay;
+ * those are the student's own plan for the period.
+ */
+export function routineBlocksOnDays(blocks: MadeBlock[], days: Set<string>, fromDay: string): string[] {
+  return blocks.filter((b) => b.day >= fromDay && days.has(b.day) && b.templateId !== null && untouched(b)).map((b) => b.id);
+}
+
 export type TimedBlock = MadeBlock & { startTime: string; endTime: string };
 
 export const weekdayOf = (day: string) => new Date(`${day}T00:00:00Z`).getUTCDay();

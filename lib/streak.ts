@@ -52,6 +52,11 @@ export type PlannedDays = {
   /** When a term was running, inclusive, "yyyy-MM-dd". */
   termWindows: { from: string; to: string }[];
   holidays: Set<string>;
+  /**
+   * Days the routine is off but the student plans themselves (exam periods).
+   * Unlike a holiday, a day here still counts when it holds a block.
+   */
+  routineOff?: Set<string>;
 };
 
 /**
@@ -60,13 +65,14 @@ export type PlannedDays = {
  * its block was never created, but not before the first block on record, since
  * today's routine says nothing about the time before it existed.
  */
-export function plannedDays({ taskDays, routineWeekdays, termWindows, holidays }: PlannedDays): (day: string) => boolean {
+export function plannedDays({ taskDays, routineWeekdays, termWindows, holidays, routineOff }: PlannedDays): (day: string) => boolean {
   const withTasks = new Set(taskDays);
   const weekdays = new Set(routineWeekdays);
   const first = [...withTasks].sort()[0];
   return (day) => {
     if (holidays.has(day)) return false;
     if (withTasks.has(day)) return true;
+    if (routineOff?.has(day)) return false;
     if (!first || day < first) return false;
     if (!weekdays.has(new Date(toTime(day)).getUTCDay())) return false;
     return termWindows.some((term) => day >= term.from && day <= term.to);

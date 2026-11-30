@@ -34,6 +34,8 @@ export type CopilotContext = {
   /** The weekly study routine, one line per day that has blocks. */
   routine: { day: string; blocks: string[] }[];
   upcomingHolidays: { date: string; name: string }[];
+  /** Exam periods from today on: the routine is off, the student plans each day. */
+  examPeriods?: { name: string; from: string; to: string; current: boolean }[];
   /** "2026-11-26": today's date for plans, which use YYYY-MM-DD. */
   todayKey?: string;
   /** Who the student is. */
@@ -81,6 +83,13 @@ export function buildCopilotPrompt(ctx: CopilotContext): string {
     ctx.nextUp ? `NEXT UP: ${ctx.nextUp}` : null,
     ctx.holidayToday
       ? `Today is a public holiday (${ctx.holidayToday}); the study routine is off.`
+      : null,
+    ctx.examPeriods?.length
+      ? section(
+          'EXAM PERIODS (the weekly routine is OFF on every day inside one, exam-free days and weekends included; the student plans those days themselves, so never suggest routine blocks there, and fit new blocks around what they planned):',
+          ctx.examPeriods.map((p) => `- ${p.name}: ${p.from} to ${p.to}${p.current ? ' (happening now)' : ''}`),
+          ''
+        )
       : null,
     section("TODAY'S STUDY BLOCKS:", ctx.todayBlocks.map(blockLine), '(none today)'),
     section("TOMORROW'S STUDY BLOCKS:", ctx.tomorrowBlocks.map(blockLine), '(none tomorrow)'),

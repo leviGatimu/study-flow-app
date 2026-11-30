@@ -4,6 +4,8 @@ import { prisma } from '@/lib/prisma';
 import { getCurrentUserTimezone, getEvents, getTodayTasks, getTomorrowTasks } from '@/lib/actions';
 import { getInsightsData } from '@/lib/insights-actions';
 import { holidayOn, holidaysBetween } from '@/lib/holidays';
+import { examPeriodsFor } from '@/lib/schedule-placement';
+import { examDaysBetween, periodName } from '@/lib/exam-periods';
 import { parseGradeToPercentage } from '@/lib/grades';
 import { byClass, byTerm, getActiveScope, getViewScope, requireClassStamp } from '@/lib/scope';
 import { getZonedNow } from '@/lib/utils';
@@ -230,16 +232,20 @@ export async function gather(userId: string) {
     orderBy: { startTime: 'asc' },
   });
 
+  const periods = (await examPeriodsFor(userId)).filter((p) => p.endDay >= todayKey);
+  const examDays = examDaysBetween(periods, todayKey, format(addDays(now, AHEAD_DAYS + 2), 'yyyy-MM-dd'));
   const aheadDays = Array.from({ length: AHEAD_DAYS }, (_, i) => {
     const day = addDays(now, i + 2);
     const key = format(day, 'yyyy-MM-dd');
     const onDay = aheadTasks.filter((t) => format(t.date, 'yyyy-MM-dd') === key);
     const holiday = holidayOn(tz, key);
-    const fromRoutine = onDay.some((t) => t.templateId) || holiday ? [] : templates.filter((t) => t.dayOfWeek === day.getDay());
+    const examPeriod = examDays.get(key);
+    const fromRoutine = onDay.some((t) => t.templateId) || holiday || examPeriod ? [] : templates.filter((t) => t.dayOfWeek === day.getDay());
     const rows: ScheduleRow[] = [...onDay, ...fromRoutine]
       .map((t) => ({ start: t.startTime, end: t.endTime, subject: t.subject, type: t.type, status: 'pending' as const }))
       .sort((a, b) => a.start.localeCompare(b.start));
-    return { key, label: `${format(day, 'EEE d MMM')}${holiday ? ` (holiday: ${holiday.name})` : ''}`, rows };
+    const note = holiday ? ` (holiday: ${holiday.name})` : examPeriod ? ` (exam period: ${examPeriod}, routine off)` : '';
+    return { key, label: `${format(day, 'EEE d MMM')}${note}`, rows };
   });
 
   const routine = [1, 2, 3, 4, 5, 6, 0]
@@ -282,6 +288,12 @@ export async function gather(userId: string) {
     upcomingHolidays: [...holidaysBetween(tz, todayKey, format(addDays(now, 21), 'yyyy-MM-dd')).values()]
       .filter((h) => h.date !== todayKey)
       .map((h) => ({ date: format(new Date(`${h.date}T12:00:00`), 'EEE d MMM'), name: h.name })),
+    examPeriods: periods.map((p) => ({
+      name: periodName(p),
+      from: format(new Date(`${p.startDay}T12:00:00`), 'EEE d MMM'),
+      to: format(new Date(`${p.endDay}T12:00:00`), 'EEE d MMM'),
+      current: p.startDay <= todayKey,
+    })),
     todayKey,
     student: progress
       ? {
