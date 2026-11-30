@@ -19,6 +19,7 @@ import { ErrorState } from '@/components/ui/error-state';
 import { Button } from '@/components/ui/button';
 import { QuickAddForm } from '@/components/QuickAddForm';
 import { CalendarGrid, type CalendarData } from '@/components/CalendarGrid';
+import { examDay } from '@/lib/exam-time';
 
 import { dayKey, monthHref, monthKey, parseMonthKey } from '../timetable/schedule-dates';
 
@@ -73,7 +74,7 @@ async function loadMonth(userId: string, month: Date, tz: string): Promise<Calen
         title: e.title,
         startTime: e.startTime ?? null,
         priority: e.priority,
-        dateKey: dayKey(e.date),
+        dateKey: examDay(e.date),
       })),
     homework: homework.map((h) => ({
       id: h.id,

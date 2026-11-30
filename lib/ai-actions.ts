@@ -12,7 +12,8 @@ import { revalidatePath } from 'next/cache';
 import { grantXp } from './gamification';
 import { randomUUID } from 'node:crypto';
 import { GEMINI_FALLBACK_MODELS, describeAIFailure, isModelUnavailableError, rankGeminiModels, rankOpenAIModels } from './ai-models';
-import { startOfDay, isSameDay } from 'date-fns';
+import { startOfDay } from 'date-fns';
+import { examDay } from '@/lib/exam-time';
 import {
   getViewScope,
   getActiveScope,
@@ -1690,13 +1691,13 @@ export async function commitTimetablePlan(
 
   let examsAdded = 0;
   for (const exam of clean.exams) {
-    const date = parseYmd(exam.date)!;
+    // Exam dates are calendar days stored at midnight UTC (see lib/exam-time).
     const isDuplicate = existing.some(
-      (e) => e.title.trim().toLowerCase() === exam.subject.toLowerCase() && isSameDay(new Date(e.date), date)
+      (e) => e.title.trim().toLowerCase() === exam.subject.toLowerCase() && examDay(e.date) === exam.date
     );
     if (isDuplicate) continue;
     await prisma.examEvent.create({
-      data: { userId, title: exam.subject, date: startOfDay(date), priority: exam.priority, ...stamp },
+      data: { userId, title: exam.subject, date: new Date(`${exam.date}T00:00:00Z`), priority: exam.priority, ...stamp },
     });
     examsAdded++;
   }

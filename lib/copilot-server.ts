@@ -1,4 +1,5 @@
 import { addDays, differenceInCalendarDays, format, formatDistanceToNowStrict, startOfDay } from 'date-fns';
+import { examLocalDate } from '@/lib/exam-time';
 
 import { prisma } from '@/lib/prisma';
 import { getCurrentUserTimezone, getEvents, getTodayTasks, getTomorrowTasks } from '@/lib/actions';
@@ -255,7 +256,7 @@ export async function gather(userId: string) {
     }))
     .filter((r) => r.blocks.length > 0);
 
-  const upcomingExams = exams.filter((e) => startOfDay(e.date) >= today);
+  const upcomingExams = exams.filter((e) => examLocalDate(e.date) >= today);
   const homeworkRows = homework.map((h) => ({
     id: h.id,
     subject: h.subject,
@@ -267,8 +268,8 @@ export async function gather(userId: string) {
     id: e.id,
     title: e.title,
     subject: e.subject?.name ?? null,
-    date: format(e.date, 'EEE d MMM'),
-    daysLeft: differenceInCalendarDays(startOfDay(e.date), today),
+    date: format(examLocalDate(e.date), 'EEE d MMM'),
+    daysLeft: differenceInCalendarDays(examLocalDate(e.date), today),
     time: e.startTime ?? null,
   }));
 
@@ -321,12 +322,12 @@ export async function gather(userId: string) {
       })
       .filter((d): d is string => Boolean(d)),
     pastExams: exams
-      .filter((e) => startOfDay(e.date) < today)
+      .filter((e) => examLocalDate(e.date) < today)
       .sort((a, b) => b.date.getTime() - a.date.getTime())
       .slice(0, 12)
       .map((e) => ({
         title: e.title,
-        date: format(e.date, 'd MMM yyyy'),
+        date: format(examLocalDate(e.date), 'd MMM yyyy'),
         category: e.category ?? null,
         result: e.score !== null && e.maxScore ? `${e.score}/${e.maxScore} (${Math.round((e.score / e.maxScore) * 100)}%)` : null,
       })),

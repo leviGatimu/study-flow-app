@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { CountUp } from '@/components/ui/count-up';
 import { format } from 'date-fns';
-import { examStatus, examDaysAway, examTimeLabel } from '@/lib/exam-time';
+import { examStatus, examDaysAway, examLocalDate, examTimeLabel } from '@/lib/exam-time';
 import { ExamStatusRefresh } from '@/components/ExamStatusRefresh';
 import { GraduationCap } from 'lucide-react';
 
@@ -93,7 +93,7 @@ export function ExamCountdown({ events, timezone }: { events: ExamEvent[]; timez
               key={exam.id}
               href={`/exams/${exam.id}`}
               title={exam.title}
-              subtitle={format(new Date(exam.date), 'EEE d MMM')}
+              subtitle={format(examLocalDate(exam.date), 'EEE d MMM')}
               trailing={<Pill tone={exam.days <= 7 ? 'warning' : 'default'}>{daysLabel(exam.days)}</Pill>}
             />
           ))}

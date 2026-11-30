@@ -1,6 +1,6 @@
 import { format } from 'date-fns';
 
-import { examDaysAway, examStatus, examTimeLabel, type TimedExam } from './exam-time';
+import { examDaysAway, examLocalDate, examStatus, examTimeLabel, type TimedExam } from './exam-time';
 import { normaliseCategory } from './exam-category';
 
 /** What the Exams pages need to draw one exam row. Kept in step with ExamRowData. */
@@ -36,7 +36,7 @@ export function toExamRow(exam: RowExam, timezone: string, now: Date): ExamRowFi
     subject: exam.subject?.name ?? null,
     category: normaliseCategory(exam.category),
     at: new Date(exam.date).getTime(),
-    when: [format(new Date(exam.date), 'EEE d MMM yyyy'), examTimeLabel(exam)].filter(Boolean).join(' · '),
+    when: [format(examLocalDate(exam.date), 'EEE d MMM yyyy'), examTimeLabel(exam)].filter(Boolean).join(' · '),
     days: examDaysAway(exam, timezone, now),
     inProgress: status === 'IN_PROGRESS',
     isDone: status === 'DONE',

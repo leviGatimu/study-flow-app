@@ -43,6 +43,9 @@ export const CHANGELOG: Release[] = [
         "An exam day you leave empty does not break your streak.",
         "The AI knows about your exam periods and does not suggest routine blocks on those days.",
       ],
+      fixed: [
+        "Exams added from an AI timetable import showed a day early: an exam later today could show as done, and tomorrow's exam said \"Today\". They now show on the right day, including the ones you already have.",
+      ],
       dev: [
         "New synced table ExamPeriod (Postgres migration already applied; the desktop app adds it on start).",
       ],

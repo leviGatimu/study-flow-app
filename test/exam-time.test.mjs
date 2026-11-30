@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { examStatus, examDaysAway, examTimeLabel, validateExamTimes } from '../lib/exam-time.ts';
+import { examDay, examStatus, examDaysAway, examTimeLabel, validateExamTimes } from '../lib/exam-time.ts';
 
 const exam = { date: '2026-10-28T00:00:00Z', startTime: '09:00', endTime: '11:00' };
 const status = (at, value = exam, timezone = 'Africa/Johannesburg') => examStatus(value, timezone, new Date(at));
@@ -41,4 +41,18 @@ test('saving rejects incomplete, malformed, or zero-duration times', () => {
   for (const [start, end] of [['09:00', ''], ['', '11:00'], ['25:00', '11:00'], ['9:00', '11:00'], ['09:60', '11:00'], ['09:00', '09:00']]) assert.ok(validateExamTimes(start, end));
   assert.equal(validateExamTimes(null, null), null);
   assert.equal(validateExamTimes('23:00', '01:00'), null);
+});
+
+test('exams saved at local midnight (older rows) still fall on the day the student picked', () => {
+  // 1 Dec picked in Rwanda (UTC+2) used to be saved as 30 Nov 22:00 UTC.
+  assert.equal(examDay('2026-11-30T22:00:00Z'), '2026-12-01');
+  assert.equal(examDay('2026-12-01T00:00:00Z'), '2026-12-01');
+  assert.equal(examDay('2026-12-01T05:00:00Z'), '2026-12-01'); // local midnight in UTC-5
+  const kigali = 'Africa/Kigali';
+  const englishOld = { date: '2026-11-29T22:00:00Z', startTime: '14:00', endTime: '16:00' }; // 30 Nov
+  assert.equal(examStatus(englishOld, kigali, new Date('2026-11-30T08:00:00Z')), 'UPCOMING');
+  assert.equal(examStatus(englishOld, kigali, new Date('2026-11-30T14:00:00Z')), 'DONE');
+  const entrepreneurshipOld = { date: '2026-11-30T22:00:00Z' }; // 1 Dec
+  assert.equal(examDaysAway(entrepreneurshipOld, kigali, new Date('2026-11-30T08:00:00Z')), 1);
+  assert.equal(examStatus(entrepreneurshipOld, kigali, new Date('2026-11-30T21:59:00Z')), 'UPCOMING');
 });

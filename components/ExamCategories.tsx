@@ -3,6 +3,7 @@
 import { useMemo, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import { format } from 'date-fns';
+import { examLocalDate } from '@/lib/exam-time';
 import { Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
 
@@ -185,7 +186,7 @@ export function CategoryDialog({
                       <span className="min-w-0 flex-1">
                         <span className="block truncate font-medium text-foreground">{e.title}</span>
                         <span className="block truncate text-xs text-muted-foreground">
-                          {[e.subject, format(new Date(e.date), 'd MMM yyyy')].filter(Boolean).join(' · ')}
+                          {[e.subject, format(examLocalDate(e.date), 'd MMM yyyy')].filter(Boolean).join(' · ')}
                         </span>
                       </span>
                       {elsewhere && (

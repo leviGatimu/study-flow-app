@@ -6,7 +6,19 @@ export type TimedExam = {
 };
 
 const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
-export const examDay = (date: Date | string) => new Date(date).toISOString().slice(0, 10);
+/**
+ * The calendar day an exam is on. New exams are saved at midnight UTC, but
+ * older ones were saved at local midnight (Rwanda: 22:00 UTC the day before),
+ * so round to the nearest day rather than cutting the time off. Both read as
+ * the day the student picked for any timezone from UTC-11 to UTC+12.
+ */
+export const examDay = (date: Date | string) => new Date(new Date(date).getTime() + 12 * 3_600_000).toISOString().slice(0, 10);
+
+/** The exam's day as a local-midnight Date, for date-fns formatting and day maths. */
+export function examLocalDate(date: Date | string): Date {
+  const [y, m, d] = examDay(date).split('-').map(Number);
+  return new Date(y, m - 1, d);
+}
 
 export function validateExamTimes(start?: string | null, end?: string | null): string | null {
   if (!start && !end) return null;
