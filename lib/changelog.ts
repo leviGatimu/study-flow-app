@@ -28,6 +28,16 @@ export type Release = {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '1.0.46',
+    date: '2026-11-30',
+    title: 'A calmer loading screen',
+    changes: {
+      better: [
+        "The loading screen is simpler and calmer: just the Study Flow logo, a thin progress line and what the app is doing. The glowing background, spinning ring and fun facts are gone.",
+      ],
+    },
+  },
+  {
     version: '1.0.45',
     date: '2026-11-30',
     title: 'Exam periods: plan your own days during exams',
