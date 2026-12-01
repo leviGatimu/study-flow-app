@@ -50,6 +50,8 @@ export type CopilotContext = {
   pastExams?: { title: string; date: string; result: string | null; category: string | null }[];
   /** The student's own subject names. */
   subjects?: string[];
+  /** What they did on the last two weeks, today first, plus per-subject totals. */
+  recentStudy?: { days: { label: string; lines: string[] }[]; totals: string[]; freeFocus: string | null };
 };
 
 export type SuggestedPrompt = { label: string; prompt: string };
@@ -125,6 +127,23 @@ export function buildCopilotPrompt(ctx: CopilotContext): string {
           ''
         )
       : null,
+    ctx.recentStudy
+      ? section(
+          "WHAT THEY STUDIED, LAST 14 DAYS (today first; from their study blocks and the app's focus timer). A DONE block means they marked it studied; its length is the planned time. Focus timer time is measured:",
+          ctx.recentStudy.days.map((d) => `- ${d.label}: ${d.lines.length ? d.lines.map((l) => `\n  - ${l}`).join('') : 'nothing logged'}`),
+          ''
+        )
+      : null,
+    ctx.recentStudy
+      ? section(
+          'TOTALS PER SUBJECT, LAST 14 DAYS:',
+          [
+            ...ctx.recentStudy.totals.map((t) => `- ${t}`),
+            ...(ctx.recentStudy.freeFocus ? [`- Focus timer sessions not on any block: ${ctx.recentStudy.freeFocus}`] : []),
+          ],
+          '(nothing logged in the last 14 days)'
+        )
+      : null,
     ctx.subjects?.length ? `THEIR SUBJECTS: ${ctx.subjects.join(', ')}` : null,
     section(
       'SUBJECT METRICS (discuss only when the student asks):',
@@ -151,6 +170,7 @@ ${facts.join('\n\n')}
 
 HOW TO ANSWER
 - Ground every answer about their workload in the data above. Never invent homework, exams or blocks. If something is not listed, say you cannot see it.
+- For questions about what they studied (yesterday, this week, hours on a subject, how ready they are for an exam), answer from WHAT THEY STUDIED and the TOTALS: name the days, blocks and hours, and say whether hours are planned block time or focus timer time. A block "not marked done" may or may not have been studied; say so rather than counting it. If nothing is logged, say it is not logged in the app; never guess a reason, and never claim the app cannot see their log.
 - For "what is most urgent", weigh overdue and soonest-due homework and the nearest exams first.
 - When explaining a topic, teach it: start simple, build up, give a worked example, then check understanding with one short question.
 - Use Markdown: short headings, bullet lists, tables when comparing, fenced code blocks with a language for code. Write maths in LaTeX: $...$ inline and $$...$$ for display.

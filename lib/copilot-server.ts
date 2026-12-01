@@ -5,7 +5,8 @@ import { prisma } from '@/lib/prisma';
 import { getCurrentUserTimezone, getEvents, getTodayTasks, getTomorrowTasks } from '@/lib/actions';
 import { getInsightsData } from '@/lib/insights-actions';
 import { holidayOn, holidaysBetween } from '@/lib/holidays';
-import { examPeriodsFor } from '@/lib/schedule-placement';
+import { examPeriodsFor, taskDayKey } from '@/lib/schedule-placement';
+import { buildRecentStudy, hoursText } from '@/lib/recent-study';
 import { examDaysBetween, periodName } from '@/lib/exam-periods';
 import { parseGradeToPercentage } from '@/lib/grades';
 import { byClass, byTerm, getActiveScope, getViewScope, requireClassStamp } from '@/lib/scope';
@@ -131,6 +132,53 @@ function blockOf(task: { subject: string; startTime: string; endTime: string; ty
   };
 }
 
+const RECENT_DAYS = 14;
+
+/** The last RECENT_DAYS days (today first) of blocks and focus timer time, in words. */
+async function recentStudyFor(userId: string, tz: string, now: Date, scope: Awaited<ReturnType<typeof getViewScope>>) {
+  // Over-fetch by a day each side; buildRecentStudy keeps only the wanted day keys.
+  const from = addDays(startOfDay(now), -(RECENT_DAYS + 1));
+  const to = addDays(startOfDay(now), 2);
+  const [tasks, focus] = await Promise.all([
+    prisma.task.findMany({
+      where: { userId, ...byTerm(scope), isDeleted: false, date: { gte: from, lt: to } },
+      select: {
+        id: true, date: true, subject: true, startTime: true, endTime: true, type: true,
+        isDone: true, isMissed: true, workDescription: true, proofPdfUrl: true, exam: { select: { title: true } },
+      },
+      take: 400,
+    }),
+    prisma.xpEvent.findMany({
+      where: { userId, source: 'FOCUS', focusSeconds: { gt: 0 }, createdAt: { gte: from, lt: to } },
+      select: { createdAt: true, focusSeconds: true, taskId: true },
+      take: 1000,
+    }),
+  ]);
+  const dayOf = new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit' });
+  const days = Array.from({ length: RECENT_DAYS }, (_, i) => format(addDays(now, -i), 'yyyy-MM-dd'));
+  const log = buildRecentStudy(
+    tasks.map((t) => ({
+      id: t.id, day: taskDayKey(t.date, tz), subject: t.subject, startTime: t.startTime, endTime: t.endTime, type: t.type,
+      isDone: t.isDone, isMissed: t.isMissed, note: t.workDescription, hasPdf: !!t.proofPdfUrl, forExam: t.exam?.title ?? null,
+    })),
+    focus.map((f) => ({ day: dayOf.format(f.createdAt), seconds: f.focusSeconds ?? 0, taskId: f.taskId })),
+    days,
+  );
+  return {
+    days: log.days.map((d, i) => ({
+      label: `${format(addDays(now, -i), 'EEE d MMM')}${i === 0 ? ' (today so far)' : i === 1 ? ' (yesterday)' : ''}`,
+      lines: d.lines,
+    })),
+    totals: log.totals.map((t) => {
+      const parts = [`${t.doneBlocks} block${t.doneBlocks === 1 ? '' : 's'} done (${hoursText(t.doneMinutes)} planned time)`];
+      if (t.focusMinutes) parts.push(`${hoursText(t.focusMinutes)} on the focus timer`);
+      if (t.missedBlocks) parts.push(`${t.missedBlocks} missed`);
+      return `${t.subject}: ${parts.join(', ')}`;
+    }),
+    freeFocus: log.freeFocusMinutes ? hoursText(log.freeFocusMinutes) : null,
+  };
+}
+
 function readSources(raw: string | null): Source[] {
   if (!raw) return [];
   try {
@@ -233,6 +281,10 @@ export async function gather(userId: string) {
     orderBy: { startTime: 'asc' },
   });
 
+  // What they actually did lately: the AI must be able to answer "what did I
+  // revise yesterday" or "how many hours on X" from the real log.
+  const recent = await recentStudyFor(userId, tz, now, scope);
+
   const periods = (await examPeriodsFor(userId)).filter((p) => p.endDay >= todayKey);
   const examDays = examDaysBetween(periods, todayKey, format(addDays(now, AHEAD_DAYS + 2), 'yyyy-MM-dd'));
   const aheadDays = Array.from({ length: AHEAD_DAYS }, (_, i) => {
@@ -332,6 +384,7 @@ export async function gather(userId: string) {
         result: e.score !== null && e.maxScore ? `${e.score}/${e.maxScore} (${Math.round((e.score / e.maxScore) * 100)}%)` : null,
       })),
     subjects: subjectRows.map((s) => s.name),
+    recentStudy: recent,
   };
 
   const rows: RetrievalRows = {

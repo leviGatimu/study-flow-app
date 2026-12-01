@@ -28,6 +28,17 @@ export type Release = {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '1.0.47',
+    date: '2026-12-01',
+    title: 'The AI knows what you studied',
+    changes: {
+      better: [
+        "The AI now sees your last two weeks of study: every block with whether you did it, the time on the focus timer, your work notes, and totals per subject. Ask \"what did I revise yesterday?\" or \"how many hours did I put into Entrepreneurship?\" and it answers from your real log.",
+        "When something is not logged, the AI says so plainly instead of guessing why.",
+      ],
+    },
+  },
+  {
     version: '1.0.46',
     date: '2026-11-30',
     title: 'A calmer loading screen',
